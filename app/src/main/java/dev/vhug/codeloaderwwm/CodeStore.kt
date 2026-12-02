@@ -16,6 +16,8 @@ object CodeStore {
     private const val KEY_CODES = "active_codes"
     private const val KEY_USED = "used_codes"
     private const val KEY_POINTS = "points_json"
+    private const val KEY_POINT_COUNT = "point_count"
+    private const val KEY_PASTE_STEP = "paste_step"
     private const val KEY_STEP_DELAY = "step_delay_ms"
     private const val KEY_CYCLE_DELAY = "cycle_delay_ms"
     private const val KEY_LONG_PRESS_PASTE = "long_press_paste"
@@ -93,9 +95,19 @@ object CodeStore {
         return getCodes(ctx).filter { !used.contains(it) }
     }
 
+    fun getPointCount(ctx: Context): Int = prefs(ctx).getInt(KEY_POINT_COUNT, 4).coerceIn(1, 6)
+    fun setPointCount(ctx: Context, count: Int) {
+        val c = count.coerceIn(1, 6)
+        prefs(ctx).edit().putInt(KEY_POINT_COUNT, c).apply()
+        if (getPasteStep(ctx) > c) setPasteStep(ctx, c)
+    }
+
+    fun getPasteStep(ctx: Context): Int = prefs(ctx).getInt(KEY_PASTE_STEP, 2).coerceIn(0, 6)
+    fun setPasteStep(ctx: Context, step: Int) = prefs(ctx).edit().putInt(KEY_PASTE_STEP, step.coerceIn(0, 6)).apply()
+
     fun savePoints(ctx: Context, points: List<PointF2>) {
         val arr = JSONArray()
-        points.take(3).forEach { p ->
+        points.take(6).forEach { p ->
             arr.put(JSONObject().put("x", p.x.toDouble()).put("y", p.y.toDouble()))
         }
         prefs(ctx).edit().putString(KEY_POINTS, arr.toString()).apply()
@@ -105,7 +117,7 @@ object CodeStore {
         val raw = prefs(ctx).getString(KEY_POINTS, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
-            (0 until minOf(3, arr.length())).map { i ->
+            (0 until minOf(6, arr.length())).map { i ->
                 val obj = arr.getJSONObject(i)
                 PointF2(obj.getDouble("x").toFloat(), obj.getDouble("y").toFloat())
             }

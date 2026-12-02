@@ -29,6 +29,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvPerms: TextView
     private lateinit var tvCoords: TextView
+    private lateinit var tvPointCount: TextView
+    private lateinit var tvPasteStep: TextView
     private lateinit var tvDelay: TextView
     private lateinit var btnOverlay: Button
     private lateinit var btnAcc: Button
@@ -192,8 +194,85 @@ class MainActivity : AppCompatActivity() {
             background = cardBg()
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-        tvCoords = TextView(this).apply {
+        // Stepper row: Point Count (1..6)
+        val rowCount = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        tvPointCount = TextView(this).apply {
             textSize = 13f
+            setTextColor(Color.parseColor("#E3E2DA"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val btnCountMinus = Button(this).apply {
+            text = "−"
+            textSize = 16f
+            setTextColor(Color.parseColor("#E3E2DA"))
+            background = btnBg(false)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(34)).apply { rightMargin = dp(6) }
+            setOnClickListener {
+                CodeStore.setPointCount(this@MainActivity, CodeStore.getPointCount(this@MainActivity) - 1)
+                refreshState()
+            }
+        }
+        val btnCountPlus = Button(this).apply {
+            text = "+"
+            textSize = 16f
+            setTextColor(Color.parseColor("#161C1A"))
+            typeface = Typeface.DEFAULT_BOLD
+            background = btnBg(true)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(34))
+            setOnClickListener {
+                CodeStore.setPointCount(this@MainActivity, CodeStore.getPointCount(this@MainActivity) + 1)
+                refreshState()
+            }
+        }
+        rowCount.addView(tvPointCount)
+        rowCount.addView(btnCountMinus)
+        rowCount.addView(btnCountPlus)
+
+        // Stepper row: Paste Step (0..N)
+        val rowPaste = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        tvPasteStep = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.parseColor("#E3E2DA"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val btnPasteMinus = Button(this).apply {
+            text = "−"
+            textSize = 16f
+            setTextColor(Color.parseColor("#E3E2DA"))
+            background = btnBg(false)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(34)).apply { rightMargin = dp(6) }
+            setOnClickListener {
+                CodeStore.setPasteStep(this@MainActivity, CodeStore.getPasteStep(this@MainActivity) - 1)
+                refreshState()
+            }
+        }
+        val btnPastePlus = Button(this).apply {
+            text = "+"
+            textSize = 16f
+            setTextColor(Color.parseColor("#161C1A"))
+            typeface = Typeface.DEFAULT_BOLD
+            background = btnBg(true)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(34))
+            setOnClickListener {
+                val maxN = CodeStore.getPointCount(this@MainActivity)
+                CodeStore.setPasteStep(this@MainActivity, minOf(maxN, CodeStore.getPasteStep(this@MainActivity) + 1))
+                refreshState()
+            }
+        }
+        rowPaste.addView(tvPasteStep)
+        rowPaste.addView(btnPasteMinus)
+        rowPaste.addView(btnPastePlus)
+
+        tvCoords = TextView(this).apply {
+            textSize = 12f
             setTextColor(Color.parseColor("#9FC7B8"))
             setPadding(0, 0, 0, dp(8))
         }
@@ -215,13 +294,15 @@ class MainActivity : AppCompatActivity() {
             })
         }
         val cbLongPress = CheckBox(this).apply {
-            text = "Nhấn giữ Ô nhập (550ms) để hiện menu Dán"
+            text = "Nhấn giữ điểm dán (550ms) để hiện menu Dán"
             setTextColor(Color.parseColor("#E3E2DA"))
             isChecked = CodeStore.isLongPressPaste(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
                 CodeStore.setLongPressPaste(this@MainActivity, checked)
             }
         }
+        cardCfg.addView(rowCount)
+        cardCfg.addView(rowPaste)
         cardCfg.addView(tvCoords)
         cardCfg.addView(tvDelay)
         cardCfg.addView(seek)
@@ -396,11 +477,17 @@ class MainActivity : AppCompatActivity() {
         btnAcc.alpha = if (hasAcc) 0.5f else 1f
         btnAcc.text = if (hasAcc) "2. ✓ Đã bật Trợ năng (CodeLoader WWM)" else "2. Bật Trợ năng (CodeLoader WWM)"
 
+        val targetCount = CodeStore.getPointCount(this)
+        val pasteStep = CodeStore.getPasteStep(this)
+        tvPointCount.text = "Số điểm chạm (1–6): $targetCount điểm"
+        tvPasteStep.text = if (pasteStep in 1..targetCount) "Điểm tự dán code: Điểm $pasteStep (*)" else "Điểm tự dán code: Tắt (chỉ tap)"
+
         val pts = CodeStore.getPoints(this)
-        tvCoords.text = if (pts.size == 3) {
-            "3 tọa độ đã lưu: P1(${pts[0].x.toInt()},${pts[0].y.toInt()}) · P2(${pts[1].x.toInt()},${pts[1].y.toInt()}) · P3(${pts[2].x.toInt()},${pts[2].y.toInt()})"
+        tvCoords.text = if (pts.size >= targetCount) {
+            val summary = pts.take(targetCount).mapIndexed { i, p -> "P${i + 1}(${p.x.toInt()},${p.y.toInt()})" }.joinToString(" · ")
+            "Đã lưu $targetCount điểm: $summary"
         } else {
-            "Chưa đặt đủ 3 tọa độ (mở Khung Nổi → bấm 'Đặt 3 điểm')."
+            "Chưa đặt đủ $targetCount điểm (mở Khung Nổi → bấm 'Đặt $targetCount điểm')."
         }
         tvDelay.text = "Độ trễ giữa mỗi code: ${CodeStore.getCycleDelayMs(this)}ms"
         btnLaunch.text = if (FloatingOverlayService.isServiceRunning) "Tắt Khung Nổi" else "Bật Khung Nổi (Overlay)"

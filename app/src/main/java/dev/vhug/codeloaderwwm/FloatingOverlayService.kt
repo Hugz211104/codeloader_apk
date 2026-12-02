@@ -260,15 +260,15 @@ class FloatingOverlayService : Service() {
         root.addView(row2)
 
         val params = WindowManager.LayoutParams(
-            dp(260),
+            dp(236),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(90)
+            x = dp(12)
+            y = dp(72)
         }
         hudView = root
         hudParams = params
@@ -339,19 +339,22 @@ class FloatingOverlayService : Service() {
         val all = CodeStore.getCodes(this)
         val unused = CodeStore.getUnusedCodes(this)
         val usedCount = all.size - unused.size
+        val targetCount = CodeStore.getPointCount(this)
+        val pasteStep = CodeStore.getPasteStep(this)
         tvProg.text = "${usedCount}/${all.size} · còn ${unused.size}"
         tvCode.text = unused.firstOrNull() ?: if (all.isEmpty()) "Chưa tải code" else "Đã hết code!"
         btnPrev.isEnabled = history.isNotEmpty()
         btnPrev.alpha = if (history.isNotEmpty()) 1f else 0.45f
 
         val pts = CodeStore.getPoints(this)
-        tvStatus.text = statusMsg ?: if (pts.size == 3) {
-            "Đã lưu 3 tọa độ · Sẵn sàng Auto"
+        tvStatus.text = statusMsg ?: if (pts.size >= targetCount) {
+            val pasteNote = if (pasteStep in 1..targetCount) " · Dán ở #$pasteStep" else ""
+            "Đã lưu $targetCount điểm$pasteNote · Sẵn sàng"
         } else {
-            "Chưa đặt đủ 3 tọa độ (Ô nhập, Dán, Xác nhận)"
+            "Chưa đặt đủ $targetCount điểm (hiện có ${pts.size})"
         }
-        btnAuto.text = if (isRunningAuto) "⏸ Dừng Auto" else "▶ Chạy Auto"
-        btnCalibrate.text = if (isCalibrating) "Lưu 3 điểm" else "Đặt 3 điểm"
+        btnAuto.text = if (isRunningAuto) "⏸ Dừng" else "▶ Chạy Auto"
+        btnCalibrate.text = if (isCalibrating) "Lưu $targetCount điểm" else "Đặt $targetCount điểm"
     }
 
     private fun manualCopyAndAdvance() {
@@ -374,38 +377,43 @@ class FloatingOverlayService : Service() {
         if (isRunningAuto) {
             isRunningAuto = false
         }
+        val n = CodeStore.getPointCount(this)
         if (!isCalibrating) {
             isCalibrating = true
             spawnCalibrationPins()
-            refreshDisplay("Kéo 3 chấm 1, 2, 3 vào game rồi bấm Lưu")
+            refreshDisplay("Kéo $n chấm nhỏ vào vị trí rồi bấm Lưu")
         } else {
             saveCalibrationPins()
             removeCalibrationPins()
             isCalibrating = false
-            refreshDisplay("✓ Đã lưu 3 tọa độ!")
+            refreshDisplay("✓ Đã lưu $n tọa độ!")
         }
     }
 
     private fun spawnCalibrationPins() {
         removeCalibrationPins()
+        val count = CodeStore.getPointCount(this)
+        val pasteStep = CodeStore.getPasteStep(this)
         val saved = CodeStore.getPoints(this)
-        val labels = listOf("1\nNhập", "2\nDán", "3\nOK")
-        val colors = listOf("#FF38BDF8", "#FFFBBF24", "#FF34D399")
+        val colors = listOf("#CC38BDF8", "#CCFBBF24", "#CC34D399", "#CCA78BFA", "#CCFB7185", "#CCFB923C")
         val dm = resources.displayMetrics
-        val defaultXs = listOf(dm.widthPixels / 2 - dp(100), dm.widthPixels / 2, dm.widthPixels / 2 + dp(80))
-        val defaultY = dm.heightPixels / 2
+        val size = dp(26)
+        val gap = dp(40)
+        val startBaseX = (dm.widthPixels - gap * (count - 1)) / 2 - size / 2
+        val defaultY = dm.heightPixels / 2 - size / 2
 
-        for (i in 0 until 3) {
-            val size = dp(46)
+        for (i in 0 until count) {
+            val stepNum = i + 1
+            val isPaste = stepNum == pasteStep
             val pin = TextView(this).apply {
-                text = labels[i]
-                textSize = 10f
+                text = if (isPaste) "${stepNum}*" else "$stepNum"
+                textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.parseColor("#111827"))
                 gravity = Gravity.CENTER
-                background = roundedBg(Color.parseColor(colors[i]), Color.WHITE, 23)
+                background = roundedBg(Color.parseColor(colors[i % colors.size]), Color.WHITE, 13)
             }
-            val startX = if (i < saved.size) (saved[i].x - size / 2f).toInt() else defaultXs[i]
+            val startX = if (i < saved.size) (saved[i].x - size / 2f).toInt() else startBaseX + i * gap
             val startY = if (i < saved.size) (saved[i].y - size / 2f).toInt() else defaultY
             val params = WindowManager.LayoutParams(
                 size,
@@ -431,7 +439,7 @@ class FloatingOverlayService : Service() {
             pin.getLocationOnScreen(loc)
             PointF2(loc[0] + pin.width / 2f, loc[1] + pin.height / 2f)
         }
-        if (pts.size == 3) CodeStore.savePoints(this, pts)
+        if (pts.isNotEmpty()) CodeStore.savePoints(this, pts)
     }
 
     private fun removeCalibrationPins() {
@@ -447,9 +455,10 @@ class FloatingOverlayService : Service() {
             refreshDisplay("Đã tạm dừng Auto")
             return
         }
+        val count = CodeStore.getPointCount(this)
         val pts = CodeStore.getPoints(this)
-        if (pts.size < 3) {
-            Toast.makeText(this, "Hãy bấm 'Đặt 3 điểm' trước!", Toast.LENGTH_SHORT).show()
+        if (pts.size < count) {
+            Toast.makeText(this, "Hãy bấm 'Đặt $count điểm' trước!", Toast.LENGTH_SHORT).show()
             return
         }
         if (!AutoClickService.isConnected()) {
@@ -470,57 +479,61 @@ class FloatingOverlayService : Service() {
             refreshDisplay("✓ Đã nhập xong toàn bộ code!")
             return
         }
-        val pts = CodeStore.getPoints(this)
+        val count = CodeStore.getPointCount(this)
+        val pts = CodeStore.getPoints(this).take(count)
         val svc = AutoClickService.instance
-        if (pts.size < 3 || svc == null) {
+        if (pts.size < count || svc == null) {
             isRunningAuto = false
-            refreshDisplay("Mất kết nối Trợ năng")
+            refreshDisplay("Thiếu tọa độ hoặc mất Trợ năng")
             return
         }
 
         val stepMs = CodeStore.getStepDelayMs(this)
         val cycleMs = CodeStore.getCycleDelayMs(this)
+        val pasteStep = CodeStore.getPasteStep(this)
         val longPress = CodeStore.isLongPressPaste(this)
 
         CodeStore.copyToClipboard(this, code)
         refreshDisplay("Đang nhập: $code")
 
-        // Step 1: Tap Input box (P1)
-        svc.tap(pts[0].x, pts[0].y, 60L) { ok1 ->
-            if (!isRunningAuto || !ok1) return@tap
-            val afterP1 = Runnable {
-                // Step 2: Tap Paste point (P2), then actively inject/paste code into focused input
-                svc.tap(pts[1].x, pts[1].y, 60L) { ok2 ->
-                    if (!isRunningAuto || !ok2) return@tap
-                    handler.postDelayed({
-                        if (!isRunningAuto) return@postDelayed
+        fun runStep(idx: Int) {
+            if (!isRunningAuto) return
+            if (idx >= pts.size) {
+                history.add(code)
+                CodeStore.markUsed(this, code)
+                refreshDisplay("✓ Đã gửi: $code")
+                handler.postDelayed({ runNextAutoCycle() }, cycleMs)
+                return
+            }
+            val p = pts[idx]
+            val stepNum = idx + 1
+            val isPastePoint = stepNum == pasteStep
+
+            svc.tap(p.x, p.y, 60L) { ok ->
+                if (!isRunningAuto || !ok) return@tap
+                if (isPastePoint) {
+                    val doPasteAndNext = Runnable {
+                        if (!isRunningAuto) return@Runnable
                         svc.pasteTextIntoFocused(code)
+                        handler.postDelayed({ runStep(idx + 1) }, stepMs)
+                    }
+                    if (longPress) {
                         handler.postDelayed({
                             if (!isRunningAuto) return@postDelayed
-                            // Step 3: Tap Confirm (P3)
-                            svc.tap(pts[2].x, pts[2].y, 60L) { ok3 ->
-                                if (!isRunningAuto || !ok3) return@tap
-                                history.add(code)
-                                CodeStore.markUsed(this, code)
-                                refreshDisplay("✓ Đã gửi: $code")
-                                handler.postDelayed({ runNextAutoCycle() }, cycleMs)
+                            svc.tap(p.x, p.y, 550L) { okLp ->
+                                if (!isRunningAuto || !okLp) return@tap
+                                handler.postDelayed(doPasteAndNext, 180L)
                             }
                         }, stepMs)
-                    }, 180L)
+                    } else {
+                        handler.postDelayed(doPasteAndNext, 180L)
+                    }
+                } else {
+                    handler.postDelayed({ runStep(idx + 1) }, stepMs)
                 }
             }
-
-            if (longPress) {
-                handler.postDelayed({
-                    if (!isRunningAuto) return@postDelayed
-                    svc.tap(pts[0].x, pts[0].y, 550L) { okLp ->
-                        if (!isRunningAuto || !okLp) return@tap
-                        handler.postDelayed(afterP1, stepMs)
-                    }
-                }, stepMs)
-            } else {
-                handler.postDelayed(afterP1, stepMs)
-            }
         }
+
+        runStep(0)
     }
 }
