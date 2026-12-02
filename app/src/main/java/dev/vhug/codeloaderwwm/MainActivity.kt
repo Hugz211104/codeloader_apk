@@ -347,6 +347,8 @@ class MainActivity : AppCompatActivity() {
                             .setTitle("Có bản mới: ${info.latestVersion}")
                             .setMessage("Phiên bản hiện tại: v$cur\nPhiên bản mới: ${info.latestVersion}\n\n${info.notes}")
                             .setPositiveButton("Tải bản mới (.apk)") { _, _ ->
+                                // Tắt khung nổi trước khi cài đặt để Android không khóa nút Cài đặt (Tapjacking protection)
+                                stopService(Intent(this, FloatingOverlayService::class.java))
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
                             }
                             .setNegativeButton("Để sau", null)
