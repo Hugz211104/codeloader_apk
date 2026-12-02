@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvCoords: TextView
     private lateinit var tvDelay: TextView
     private lateinit var btnOverlay: Button
+    private lateinit var btnAcc: Button
     private lateinit var btnLaunch: Button
     private lateinit var btnFilterAll: Button
     private lateinit var btnFilterUnused: Button
@@ -170,7 +171,7 @@ class MainActivity : AppCompatActivity() {
                 startActivity(intent)
             }
         }
-        val btnAcc = Button(this).apply {
+        btnAcc = Button(this).apply {
             text = "2. Bật Trợ năng (CodeLoader WWM)"
             isAllCaps = false
             setTextColor(Color.parseColor("#E3E2DA"))
@@ -389,6 +390,11 @@ class MainActivity : AppCompatActivity() {
             "Quyền Trợ năng (Auto Tap): ${if (hasAcc) "✓ Đã bật" else "✕ Chưa bật"}"
         btnOverlay.isEnabled = !hasOverlay
         btnOverlay.alpha = if (hasOverlay) 0.5f else 1f
+        btnOverlay.text = if (hasOverlay) "1. ✓ Đã cấp quyền Hiển thị nổi" else "1. Cấp quyền Hiển thị trên ứng dụng khác"
+
+        btnAcc.isEnabled = !hasAcc
+        btnAcc.alpha = if (hasAcc) 0.5f else 1f
+        btnAcc.text = if (hasAcc) "2. ✓ Đã bật Trợ năng (CodeLoader WWM)" else "2. Bật Trợ năng (CodeLoader WWM)"
 
         val pts = CodeStore.getPoints(this)
         tvCoords.text = if (pts.size == 3) {
