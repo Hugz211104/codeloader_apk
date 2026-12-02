@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class PointF2(val x: Float, val y: Float)
+data class UpdateInfo(val latestVersion: String, val downloadUrl: String, val notes: String, val hasUpdate: Boolean)
 
 object CodeStore {
     private const val PREF = "codeloader_wwm_prefs"
@@ -19,6 +20,7 @@ object CodeStore {
     private const val KEY_CYCLE_DELAY = "cycle_delay_ms"
     private const val KEY_LONG_PRESS_PASTE = "long_press_paste"
     const val API_URL = "https://myblogs.vhug.workers.dev/api/wwm-codes"
+    const val RELEASE_API_URL = "https://api.github.com/repos/Hugz211104/codeloader_apk/releases/latest"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -124,5 +126,50 @@ object CodeStore {
     fun copyToClipboard(ctx: Context, text: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText("WWM Code", text))
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        val pa = a.trimStart('v', 'V').split('.').map { it.toIntOrNull() ?: 0 }
+        val pb = b.trimStart('v', 'V').split('.').map { it.toIntOrNull() ?: 0 }
+        val len = maxOf(pa.size, pb.size)
+        for (i in 0 until len) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    fun checkAppUpdate(currentVersion: String): Result<UpdateInfo> {
+        return try {
+            val conn = (URL(RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "CodeLoaderWWM-Android/$currentVersion")
+            }
+            if (conn.responseCode !in 200..299) {
+                return Result.failure(IllegalStateException("HTTP ${conn.responseCode}"))
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name").trim()
+            val htmlUrl = json.optString("html_url").trim()
+            val notes = json.optString("body").trim()
+            var apkUrl = htmlUrl
+            val assets = json.optJSONArray("assets") ?: JSONArray()
+            for (i in 0 until assets.length()) {
+                val obj = assets.optJSONObject(i) ?: continue
+                val name = obj.optString("name")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = obj.optString("browser_download_url", htmlUrl)
+                    break
+                }
+            }
+            val newer = tag.isNotEmpty() && compareVersions(tag, currentVersion) > 0
+            Result.success(UpdateInfo(tag, apkUrl, notes, newer))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }

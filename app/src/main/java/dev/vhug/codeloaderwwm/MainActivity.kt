@@ -1,5 +1,6 @@
 package dev.vhug.codeloaderwwm
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,6 +12,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -31,6 +33,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
         syncCodes()
+        checkForUpdates(silent = true)
     }
 
     override fun onResume() {
@@ -61,9 +64,22 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(18), dp(24), dp(18), dp(32))
         }
 
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+        val avatar = ImageView(this).apply {
+            setImageResource(R.drawable.app_avatar)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(12) }
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
         val title = TextView(this).apply {
-            text = "CodeLoader WWM (Android)"
-            textSize = 22f
+            text = "CodeLoader WWM (v${currentVersionName()})"
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#E3E2DA"))
         }
@@ -71,10 +87,13 @@ class MainActivity : AppCompatActivity() {
             text = "Tự động lấy giftcode từ API web và nhập bằng 3 tọa độ nổi trên game."
             textSize = 13f
             setTextColor(Color.parseColor("#A7AFA6"))
-            setPadding(0, dp(4), 0, dp(16))
+            setPadding(0, dp(2), 0, 0)
         }
-        root.addView(title)
-        root.addView(sub)
+        titleCol.addView(title)
+        titleCol.addView(sub)
+        headerRow.addView(avatar)
+        headerRow.addView(titleCol)
+        root.addView(headerRow)
 
         // Card 1: Codes Status
         val cardCodes = LinearLayout(this).apply {
@@ -205,13 +224,59 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#161C1A"))
             gravity = Gravity.CENTER
             background = btnBg(true)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(52))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) }
             setOnClickListener { toggleOverlay() }
         }
         root.addView(btnLaunch)
 
+        val btnCheckUpdate = Button(this).apply {
+            text = "Kiểm tra bản cập nhật mới (GitHub)"
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#9FC7B8"))
+            background = btnBg(false)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(44))
+            setOnClickListener { checkForUpdates(silent = false) }
+        }
+        root.addView(btnCheckUpdate)
+
         scroll.addView(root)
         return scroll
+    }
+
+    private fun currentVersionName(): String {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+    }
+
+    private fun checkForUpdates(silent: Boolean) {
+        val cur = currentVersionName()
+        Thread {
+            val res = CodeStore.checkAppUpdate(cur)
+            runOnUiThread {
+                res.onSuccess { info ->
+                    if (info.hasUpdate) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Có bản mới: ${info.latestVersion}")
+                            .setMessage("Phiên bản hiện tại: v$cur\nPhiên bản mới: ${info.latestVersion}\n\n${info.notes}")
+                            .setPositiveButton("Tải bản mới (.apk)") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                            }
+                            .setNegativeButton("Để sau", null)
+                            .show()
+                    } else if (!silent) {
+                        Toast.makeText(this, "Bạn đang dùng bản mới nhất (v$cur)!", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure { err ->
+                    if (!silent) {
+                        Toast.makeText(this, "Không kiểm tra được cập nhật: ${err.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun syncCodes() {

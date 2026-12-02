@@ -36,6 +36,8 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk CodeLoaderWWM.apk
+          VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "VERSION_NAME=${VER:-1.0.0}" >> "$GITHUB_ENV"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -47,8 +49,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: CodeLoader WWM v1.0.0
+          tag_name: v${{ env.VERSION_NAME }}
+          name: CodeLoader WWM v${{ env.VERSION_NAME }}
           body: |
             App Android hỗ trợ nhập Giftcode Where Winds Meet (tự lấy API + khung nổi 3 tọa độ Auto).
             Tải trực tiếp file `CodeLoaderWWM.apk` bên dưới để cài lên Android / LDPlayer9.
