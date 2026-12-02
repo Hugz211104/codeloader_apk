@@ -3,15 +3,19 @@ package dev.vhug.codeloaderwwm
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -28,6 +32,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDelay: TextView
     private lateinit var btnOverlay: Button
     private lateinit var btnLaunch: Button
+    private lateinit var btnFilterAll: Button
+    private lateinit var btnFilterUnused: Button
+    private lateinit var btnFilterUsed: Button
+    private lateinit var etSearch: EditText
+    private lateinit var tvListCount: TextView
+    private lateinit var listContainer: LinearLayout
+    private var filterMode = "all" // "all", "unused", "used"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -235,10 +246,83 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             setTextColor(Color.parseColor("#9FC7B8"))
             background = btnBg(false)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(44))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(14) }
             setOnClickListener { checkForUpdates(silent = false) }
         }
         root.addView(btnCheckUpdate)
+
+        // Card 4: Giftcode List (All / Unused / Used + Search)
+        val cardList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg()
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        val listTitle = TextView(this).apply {
+            text = "Danh sách Giftcode"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#E3E2DA"))
+            setPadding(0, 0, 0, dp(8))
+        }
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        btnFilterAll = Button(this).apply {
+            text = "Tất cả"
+            textSize = 12f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(6) }
+            setOnClickListener { filterMode = "all"; renderCodeList() }
+        }
+        btnFilterUnused = Button(this).apply {
+            text = "Chưa dùng"
+            textSize = 12f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(6) }
+            setOnClickListener { filterMode = "unused"; renderCodeList() }
+        }
+        btnFilterUsed = Button(this).apply {
+            text = "Đã dùng"
+            textSize = 12f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+            setOnClickListener { filterMode = "used"; renderCodeList() }
+        }
+        filterRow.addView(btnFilterAll)
+        filterRow.addView(btnFilterUnused)
+        filterRow.addView(btnFilterUsed)
+
+        etSearch = EditText(this).apply {
+            hint = "Tìm mã code..."
+            textSize = 14f
+            setTextColor(Color.parseColor("#E3E2DA"))
+            setHintTextColor(Color.parseColor("#8E948D"))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = btnBg(false)
+            isSingleLine = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderCodeList() }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        tvListCount = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor("#8E948D"))
+            setPadding(0, 0, 0, dp(8))
+        }
+        listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        cardList.addView(listTitle)
+        cardList.addView(filterRow)
+        cardList.addView(etSearch)
+        cardList.addView(tvListCount)
+        cardList.addView(listContainer)
+        root.addView(cardList)
 
         scroll.addView(root)
         return scroll
@@ -312,6 +396,115 @@ class MainActivity : AppCompatActivity() {
         }
         tvDelay.text = "Độ trễ giữa mỗi code: ${CodeStore.getCycleDelayMs(this)}ms"
         btnLaunch.text = if (FloatingOverlayService.isServiceRunning) "Tắt Khung Nổi" else "Bật Khung Nổi (Overlay)"
+        renderCodeList()
+    }
+
+    private fun renderCodeList() {
+        val all = CodeStore.getCodes(this)
+        val used = CodeStore.getUsedSet(this)
+        val query = etSearch.text?.toString()?.trim()?.lowercase().orEmpty()
+
+        val styleTab = { btn: Button, active: Boolean ->
+            btn.background = btnBg(active)
+            btn.setTextColor(Color.parseColor(if (active) "#161C1A" else "#E3E2DA"))
+            btn.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        styleTab(btnFilterAll, filterMode == "all")
+        styleTab(btnFilterUnused, filterMode == "unused")
+        styleTab(btnFilterUsed, filterMode == "used")
+
+        val filtered = all.filter { code ->
+            val isUsed = used.contains(code)
+            val passTab = when (filterMode) {
+                "unused" -> !isUsed
+                "used" -> isUsed
+                else -> true
+            }
+            val passQuery = query.isEmpty() || code.lowercase().contains(query)
+            passTab && passQuery
+        }
+
+        tvListCount.text = "Hiển thị ${filtered.size} / ${all.size} code"
+        listContainer.removeAllViews()
+
+        if (filtered.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = if (all.isEmpty()) "Chưa có dữ liệu code. Bấm 'Cập nhật API' ở trên." else "Không có code nào khớp bộ lọc."
+                textSize = 13f
+                setTextColor(Color.parseColor("#8E948D"))
+                setPadding(0, dp(8), 0, dp(4))
+            }
+            listContainer.addView(empty)
+            return
+        }
+
+        for (code in filtered) {
+            val isUsed = used.contains(code)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (isUsed) "#FF141917" else "#FF161C1A"))
+                    cornerRadius = dp(8).toFloat()
+                    setStroke(dp(1), Color.parseColor(if (isUsed) "#1AE3E2DA" else "#339FC7B8"))
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+            }
+
+            val leftCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
+            }
+            val tvCode = TextView(this).apply {
+                text = code
+                textSize = 14f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (isUsed) "#7A827A" else "#E3E2DA"))
+                if (isUsed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            }
+            val tvTag = TextView(this).apply {
+                text = if (isUsed) "✓ Đã dùng" else "• Chưa dùng"
+                textSize = 11f
+                setTextColor(Color.parseColor(if (isUsed) "#8E948D" else "#9FC7B8"))
+            }
+            leftCol.addView(tvCode)
+            leftCol.addView(tvTag)
+
+            val btnMark = Button(this).apply {
+                text = if (isUsed) "Bỏ dấu" else "Đã dùng"
+                textSize = 11f
+                isAllCaps = false
+                setTextColor(Color.parseColor("#E3E2DA"))
+                background = btnBg(false)
+                setPadding(dp(8), 0, dp(8), 0)
+                layoutParams = LinearLayout.LayoutParams(-2, dp(34)).apply { rightMargin = dp(6) }
+                setOnClickListener {
+                    if (isUsed) CodeStore.unmarkUsed(this@MainActivity, code)
+                    else CodeStore.markUsed(this@MainActivity, code)
+                    refreshState()
+                }
+            }
+            val btnCopy = Button(this).apply {
+                text = "Copy"
+                textSize = 11f
+                isAllCaps = false
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#161C1A"))
+                background = btnBg(true)
+                setPadding(dp(10), 0, dp(10), 0)
+                layoutParams = LinearLayout.LayoutParams(-2, dp(34))
+                setOnClickListener {
+                    CodeStore.copyToClipboard(this@MainActivity, code)
+                    Toast.makeText(this@MainActivity, "Đã copy: $code", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            row.addView(leftCol)
+            row.addView(btnMark)
+            row.addView(btnCopy)
+            listContainer.addView(row)
+        }
     }
 
     private fun toggleOverlay() {
