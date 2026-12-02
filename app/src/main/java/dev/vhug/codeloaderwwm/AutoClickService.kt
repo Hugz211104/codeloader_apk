@@ -3,7 +3,9 @@ package dev.vhug.codeloaderwwm
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 class AutoClickService : AccessibilityService() {
 
@@ -21,7 +23,7 @@ class AutoClickService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No-op: gestures are dispatched on demand by FloatingOverlayService
+        // No-op: gestures & paste are triggered on demand by FloatingOverlayService
     }
 
     override fun onInterrupt() {
@@ -51,5 +53,30 @@ class AutoClickService : AccessibilityService() {
             null
         )
         if (!ok) onDone?.invoke(false)
+    }
+
+    private fun findFirstEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isEditable && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) {
+            val found = findFirstEditable(node.getChild(i))
+            if (found != null) return found
+        }
+        return null
+    }
+
+    fun pasteTextIntoFocused(text: String): Boolean {
+        val target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findFirstEditable(rootInActiveWindow)
+            ?: windows?.firstNotNullOfOrNull { findFirstEditable(it.root) }
+            ?: return false
+
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return true
+        }
+        return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 }

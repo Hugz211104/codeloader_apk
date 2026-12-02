@@ -489,20 +489,24 @@ class FloatingOverlayService : Service() {
         svc.tap(pts[0].x, pts[0].y, 60L) { ok1 ->
             if (!isRunningAuto || !ok1) return@tap
             val afterP1 = Runnable {
-                // Step 2: Tap Paste (P2)
+                // Step 2: Tap Paste point (P2), then actively inject/paste code into focused input
                 svc.tap(pts[1].x, pts[1].y, 60L) { ok2 ->
                     if (!isRunningAuto || !ok2) return@tap
                     handler.postDelayed({
                         if (!isRunningAuto) return@postDelayed
-                        // Step 3: Tap Confirm (P3)
-                        svc.tap(pts[2].x, pts[2].y, 60L) { ok3 ->
-                            if (!isRunningAuto || !ok3) return@tap
-                            history.add(code)
-                            CodeStore.markUsed(this, code)
-                            refreshDisplay("✓ Đã gửi: $code")
-                            handler.postDelayed({ runNextAutoCycle() }, cycleMs)
-                        }
-                    }, stepMs)
+                        svc.pasteTextIntoFocused(code)
+                        handler.postDelayed({
+                            if (!isRunningAuto) return@postDelayed
+                            // Step 3: Tap Confirm (P3)
+                            svc.tap(pts[2].x, pts[2].y, 60L) { ok3 ->
+                                if (!isRunningAuto || !ok3) return@tap
+                                history.add(code)
+                                CodeStore.markUsed(this, code)
+                                refreshDisplay("✓ Đã gửi: $code")
+                                handler.postDelayed({ runNextAutoCycle() }, cycleMs)
+                            }
+                        }, stepMs)
+                    }, 180L)
                 }
             }
 
