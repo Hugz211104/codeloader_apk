@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CodeLoader WWM</string>
+    <string name="accessibility_label">CodeLoader WWM — Tự động nhập code</string>
+    <string name="accessibility_desc">Cho phép CodeLoader WWM tự động chạm vào 3 tọa độ (Ô nhập, Dán, Xác nhận) bạn đã đặt trên màn hình game.</string>
+</resources>
