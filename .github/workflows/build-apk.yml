@@ -37,7 +37,7 @@ jobs:
           gradle assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk CodeLoaderWWM.apk
           VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "VERSION_NAME=${VER:-1.0.0}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VER:-2.0.0}" >> "$GITHUB_ENV"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -50,8 +50,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION_NAME }}
-          name: CodeLoader WWM v${{ env.VERSION_NAME }}
+          name: CodeLoader WWM Android v${{ env.VERSION_NAME }}
           body: |
-            App Android hỗ trợ nhập Giftcode Where Winds Meet (tự lấy API + khung nổi 3 tọa độ Auto).
-            Tải trực tiếp file `CodeLoaderWWM.apk` bên dưới để cài lên Android / LDPlayer9.
+            App Android hỗ trợ tự động nhập Giftcode Where Winds Meet (Android 7.0+ & LDPlayer 9):
+            - Giao diện Warm Black & Gold đồng bộ bản PC v3.0.0, 4 thẻ KPI bấm lọc trực tiếp
+            - Hiển thị chi tiết từng mã (badge MỚI, thời hạn còn lại, Vĩnh viễn, nguồn/tag), lọc Sắp hết hạn & Sắp xếp
+            - Thêm mã thủ công (+ Dán tay), chỉnh riêng Trễ điểm & Nghỉ mỗi mã, khung nổi Overlay mới có thanh tiến độ trực tiếp
+            - Linh hoạt 1–6 điểm chạm (26dp bán trong suốt) & tự dán mã qua Trợ năng
+
+            Tải trực tiếp file `CodeLoaderWWM.apk` bên dưới để cài mới hoặc cập nhật đè không mất dữ liệu.
           files: CodeLoaderWWM.apk
